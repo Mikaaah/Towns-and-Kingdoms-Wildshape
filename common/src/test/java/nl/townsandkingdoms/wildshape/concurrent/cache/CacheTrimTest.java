@@ -1,6 +1,7 @@
 package nl.townsandkingdoms.wildshape.concurrent.cache;
 
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -20,6 +21,34 @@ class CacheTrimTest {
 
     private static Cache<Entry> cache(StampedLongMap<Entry> map) {
         return new Cache<>(16, Long.MAX_VALUE, 20, TimeUnit.MINUTES, ignored -> map);
+    }
+
+    @Test void idlePollingForgetsOnlyCompletedStaleEntriesWithoutClosingThem() {
+        var map = new StampedLongMap<Entry>(16);
+        long now = System.currentTimeMillis();
+        long staleTimestamp = now - TimeUnit.MINUTES.toMillis(3);
+        var pending = new Entry(staleTimestamp);
+        var stale = new Entry(staleTimestamp);
+        var recent = new Entry(now);
+        var pendingTask = new CompletableFuture<Void>();
+
+        try (var cache = new Cache<Entry>(16, 2, 20, TimeUnit.MINUTES, ignored -> map,
+                entry -> entry != pending || pendingTask.isDone())) {
+            map.put(0, pending);
+            map.put(1, stale);
+            map.put(2, recent);
+
+            cache.poll();
+            assertSame(pending, cache.get(0), "expiry removed an unfinished tile");
+            assertNull(cache.get(1));
+            assertFalse(stale.closed, "expiry closed a tile still usable by a reader");
+            assertSame(recent, cache.get(2));
+
+            pendingTask.complete(null);
+            cache.poll();
+            assertNull(cache.get(0));
+            assertFalse(pending.closed);
+        }
     }
 
     @Test void eachEligibleTimestampIsReadOnceAndEvictionDoesNotClosePublishedData() {

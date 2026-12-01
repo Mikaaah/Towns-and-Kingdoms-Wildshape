@@ -1,3 +1,11 @@
+# 1.1.2 — terrain cache memory
+
+- Expire completed terrain tiles after two minutes without access, releasing their cache references even when no further chunks generate.
+- Trim retained tiles when generation finishes, while keeping tiles held by active readers valid.
+- Limit speculative prefetch to four unfinished tiles across the game process. Required terrain requests still run and share any existing request for the same tile.
+
+Minecraft 1.21.1 / NeoForge / Java 21.
+
 # 1.1.1 — restored dungeon placement
 
 - Removed Wildshape's dungeon spacing, density and cross-structure overlap rules. Structure mods use their own placement settings again.

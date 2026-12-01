@@ -1,5 +1,7 @@
 package nl.townsandkingdoms.wildshape.world.worldgen.tile;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
@@ -8,11 +10,15 @@ import org.jetbrains.annotations.Nullable;
 
 import nl.townsandkingdoms.wildshape.concurrent.cache.Cache;
 import nl.townsandkingdoms.wildshape.concurrent.cache.CacheEntry;
-import nl.townsandkingdoms.wildshape.concurrent.cache.CacheManager;
 import nl.townsandkingdoms.wildshape.concurrent.cache.map.StampedLongMap;
 import nl.townsandkingdoms.wildshape.world.worldgen.util.PosUtil;
 
 public class TileCache implements TileFactory {
+	private static final int IDLE_TIMEOUT_SECONDS = 120;
+	private static final int EXPIRATION_CHECK_SECONDS = 5;
+	// All generator contexts share the worldgen executor and its memory budget.
+	private static final Semaphore PREFETCH_SLOTS = new Semaphore(4);
+
 	private int tileSize;
 	private boolean queue;
 	private Cache<CacheEntry<Entry>> cache;
@@ -29,7 +35,8 @@ public class TileCache implements TileFactory {
 		this.retainedTileLimit = Math.max(1, retainedTileLimit);
 		// Published cells may be held by readers outside the cache. Forgetting an
 		// entry must never reset/recycle its arrays while those readers are active.
-        this.cache = CacheManager.createCache(256, Long.MAX_VALUE, 20L, TimeUnit.MINUTES, StampedLongMap::new);
+		this.cache = new Cache<>(256, IDLE_TIMEOUT_SECONDS, EXPIRATION_CHECK_SECONDS, TimeUnit.SECONDS,
+				StampedLongMap::new, CacheEntry::isDone);
 		this.generator = generator;
 	}
 
@@ -42,12 +49,7 @@ public class TileCache implements TileFactory {
 		@Nullable
 		CacheEntry<Entry> entry = this.cache.get(PosUtil.pack(tileX, tileZ));
 		if (entry == null || !entry.isDone()) return null;
-        try {
-            return entry.get().tile;
-        } catch (RuntimeException failure) {
-            this.discardFailed(PosUtil.pack(tileX, tileZ), entry);
-            throw failure;
-        }
+		return entry.get().tile;
 	}
 
 	@Nullable
@@ -57,22 +59,13 @@ public class TileCache implements TileFactory {
 
 	@Override
 	public Tile provide(int tileX, int tileZ) {
-		long key = PosUtil.pack(tileX, tileZ);
-        CacheEntry<Entry> entry = this.computeEntry(tileX, tileZ);
-        try {
-            Tile tile = entry.get().tile;
-            this.trim(entry);
-            return tile;
-        } catch (RuntimeException failure) {
-            this.discardFailed(key, entry);
-            throw failure;
-        }
+		return this.computeEntry(tileX, tileZ, false).get().tile;
 	}
 
 	@Override
 	public void queue(int tileX, int tileZ) {
-		if(this.queue) {
-			this.trim(this.computeEntry(tileX, tileZ));
+		if (this.queue) {
+			this.computeEntry(tileX, tileZ, true);
 		}
 	}
 
@@ -91,25 +84,68 @@ public class TileCache implements TileFactory {
 		return this.cache.size();
 	}
 
-	private void trim(CacheEntry<Entry> keep) {
-		this.cache.trimWithoutClosing(this.retainedTileLimit, entry -> entry != keep && entry.isDone());
-	}
-
-    // A failed tile must not poison the same coordinates forever.
-    // Check identity to avoid evicting a replacement entry that another thread created.
-    private void discardFailed(long key, CacheEntry<Entry> failed) {
-        if (failed.isDone()) this.cache.forget(failed);
-    }
-
 	@Override
 	public int chunkToTile(int chunkCoord) {
 		return chunkCoord >> this.tileSize;
 	}
 
-	private CacheEntry<Entry> computeEntry(int tileX, int tileZ) {
-		return this.cache.computeIfAbsent(PosUtil.pack(tileX, tileZ), (k) -> {
-			return CacheEntry.supply(this.generator.generate(tileX, tileZ).thenApply(Entry::new));
-		});
+	@Nullable
+	private CacheEntry<Entry> computeEntry(int tileX, int tileZ, boolean prefetch) {
+		long key = PosUtil.pack(tileX, tileZ);
+		CacheEntry<Entry> cached = this.cache.get(key);
+		if (cached != null) {
+			return cached;
+		}
+		if (prefetch && !PREFETCH_SLOTS.tryAcquire()) {
+			return null;
+		}
+
+		CompletableFuture<Entry> result = new CompletableFuture<>();
+		CacheEntry<Entry> requested = CacheEntry.supply(result);
+		CacheEntry<Entry> entry = this.cache.computeIfAbsent(key, ignored -> requested);
+		if (entry != requested) {
+			if (prefetch) PREFETCH_SLOTS.release();
+			return entry;
+		}
+
+		// Publish the shared request before submitting work. Completion can run
+		// inline and must never reenter the map while it holds its write lock.
+		try {
+			this.generator.generate(tileX, tileZ).thenApply(Entry::new).whenComplete((generated, failure) ->
+					this.finishGeneration(entry, result, generated, failure, prefetch));
+		} catch (RuntimeException | Error failure) {
+			this.finishGeneration(entry, result, null, failure, prefetch);
+			throw failure;
+		}
+		return entry;
+	}
+
+	private void finishGeneration(CacheEntry<Entry> entry, CompletableFuture<Entry> result, Entry generated,
+			Throwable failure, boolean prefetch) {
+		try {
+			if (failure == null) {
+				try {
+					this.publish(entry, result, generated);
+					return;
+				} catch (RuntimeException | Error publishFailure) {
+					failure = publishFailure;
+				}
+			}
+			// Remove only this request so the next lookup can retry the failed tile.
+			this.cache.forget(entry);
+			result.completeExceptionally(failure);
+		} finally {
+			if (prefetch) PREFETCH_SLOTS.release();
+		}
+	}
+
+	private synchronized void publish(CacheEntry<Entry> entry, CompletableFuture<Entry> result, Entry generated) {
+		// Trim before waking this request's readers. Keep the newly generated tile
+		// and reclaim only entries whose cached result is already available.
+		this.cache.trimWithoutClosing(this.retainedTileLimit, other -> other != entry && other.isDone());
+		// Start the idle timeout at completion, even if a prefetch was never read.
+		entry.touch();
+		result.complete(generated);
 	}
 
 	private class Entry {

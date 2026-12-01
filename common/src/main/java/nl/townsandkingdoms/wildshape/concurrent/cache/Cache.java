@@ -8,6 +8,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 
 import nl.townsandkingdoms.wildshape.concurrent.ThreadPools;
 import nl.townsandkingdoms.wildshape.concurrent.cache.map.LongMap;
@@ -17,13 +18,18 @@ public class Cache<V extends ExpiringEntry> implements AutoCloseable {
 
     private LongMap<V> map;
     private long lifetimeMS;
-    private volatile long timeout;
+    private final Predicate<? super V> canExpire;
     private ScheduledFuture<?> poll;
 
     public Cache(int capacity, long expireTime, long pollInterval, TimeUnit unit, IntFunction<LongMap<V>> mapFunc) {
-        this.timeout = 0L;
+        this(capacity, expireTime, pollInterval, unit, mapFunc, entry -> true);
+    }
+
+    public Cache(int capacity, long expireTime, long pollInterval, TimeUnit unit, IntFunction<LongMap<V>> mapFunc,
+            Predicate<? super V> canExpire) {
         this.map = mapFunc.apply(capacity);
         this.lifetimeMS = unit.toMillis(expireTime);
+        this.canExpire = canExpire;
 
         long intervalMillis = unit.toMillis(pollInterval);
         WeakReference<Cache<V>> cacheRef = new WeakReference<>(this);
@@ -88,8 +94,8 @@ public class Cache<V extends ExpiringEntry> implements AutoCloseable {
     private record TrimCandidate<T>(T entry, long timestamp) {}
 
     public void poll() {
-        this.timeout = System.currentTimeMillis() - this.lifetimeMS;
-        this.map.removeIf((entry) -> entry.getTimestamp() < this.timeout);
+        long cutoff = System.currentTimeMillis() - this.lifetimeMS;
+        this.map.removeIf(entry -> this.canExpire.test(entry) && entry.getTimestamp() <= cutoff);
     }
 
 	public boolean isPolling() {
