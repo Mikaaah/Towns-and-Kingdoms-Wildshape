@@ -1,3 +1,43 @@
+# 1.1.1 — restored dungeon placement
+
+- Removed Wildshape's dungeon spacing, density and cross-structure overlap rules. Structure mods use their own placement settings again.
+- Removed structure overrides from the preset editor. Existing Wildshape worlds also ignore those overrides when loading older presets.
+
+Minecraft 1.21.1 / NeoForge / Java 21. The placement change applies to newly generated chunks.
+
+# 1.1.0 — inland rivers, mushroom islands and giant caverns
+
+- Increased candidate density for selected Overworld dungeon sets by roughly 25%. Native checks, linked layouts and explicit preset overrides still apply, so the number of placed dungeons varies by seed.
+- Kept deep and elevated inland river channels in river climate ranges, preventing their beds from being classified as marine habitat. Low coastal estuaries keep their native climate.
+- Preserved Mushroom Fields across genuine mushroom island shores and later terrain classifications.
+- Checked the full depth and support of native lush clay pools before placement, avoiding floating water and clay on thin shelves in large caverns.
+- Screened Iron’s Spells ’n Spellbooks Catacombs foundations against Wildshape’s giant caverns before placing a start, reducing suspended terrain and structure fragments.
+
+Minecraft 1.21.1 / NeoForge / Java 21. Terrain and structure changes apply as new chunks generate.
+
+# 1.0.5-beta.1 — structure and worldgen audit
+
+- Added bounded deterministic cross-set candidate screening with configurable 256/112-block major/minor center clearance, linked-layout preservation and optional native placement hooks.
+- Retained native spacing defaults under unified screening to avoid compounded density reductions; explicit saved overrides remain unchanged.
+- Added explicit nine-point surface footprint screening and server-authoritative NeoForge config; native underground/ocean/sky placement remains in control.
+- Added 90 optional additive biome-tag overlays for current biome, crop, wildlife, dinosaur and aquatic habitats, including existing saves.
+- Fixed lazy value publication, Cell pool bookkeeping, density cache wrapper allocations and duplicated erosion brush memory.
+- Made newly generated strata deterministic across worker/initialization order; existing chunks remain untouched.
+- Added relocated World Preview target and separate Generator Accelerator 2 aquifer/carver lifecycle support; removed duplicate optional mixin registration.
+- Preserved native salts, weights, feature rates, saved presets and optional dependency isolation. Removed retired KnightQuest/Alex's Mobs habitat aliases.
+- Verified 115 regressions, 25 flow/search checks and installed-server upgrade/save/reload fixtures.
+- Identified an unresolved Generator Accelerator 1.6.2 / Regions Unexplored 0.6.3 startup conflict; GA2 ran through safe fallback only.
+- Audited 56 exact dependency JARs. This beta does not guarantee all structure foundations, eliminate every sparse region or certify full-pack TPS; see the [historical audit and test results](https://github.com/Mikaaah/Towns-and-Kingdoms-Wildshape/blob/7c136fc44a215e82c56c5f7fcc0bcc2a85d578b6/docs/WORLDGEN_AUDIT_1.0.5.md).
+
+# 1.0.4
+
+- Fixed structure searches performing full river-network surveys on the server thread. Broad structure-locator checks now use a coarse terrain and climate estimate; actual chunk generation and ordinary biome searches retain their existing terrain paths.
+- Prevented SkyLands island-anchor and structure-intersection biome probes from requesting full filtered Wildshape terrain tiles at remote sites, including neighboring-site checks.
+- Isolated structure-search cell caching from normal and approximate generation queries, with scope restoration after nested calls and failures.
+- Reused identical biome-region coastline calculations on each generation worker instead of recalculating them for every terrain cell. The cached values remain specific to their world and worker.
+
+Minecraft 1.21.1 / NeoForge / Java 21. Saved preset data, noise height, terrain filters and generated chunks are preserved. C2ME remains optional. Full-pack TPS must be checked in the affected server; these changes address the paths identified in the two watchdog reports.
+
 # 1.0.3
 
 - Added optional SkyLands NeoForge Port 0.9.4 compatibility. Wildshape worlds receive the extra Overworld build space required for native sky islands, biomes, foliage and structures.
