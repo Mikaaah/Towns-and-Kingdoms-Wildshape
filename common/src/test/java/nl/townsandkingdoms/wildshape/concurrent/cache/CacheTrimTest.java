@@ -1,6 +1,8 @@
 package nl.townsandkingdoms.wildshape.concurrent.cache;
 
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -20,6 +22,65 @@ class CacheTrimTest {
 
     private static Cache<Entry> cache(StampedLongMap<Entry> map) {
         return new Cache<>(16, Long.MAX_VALUE, 20, TimeUnit.MINUTES, ignored -> map);
+    }
+
+    @Test void idlePollingForgetsOnlyCompletedStaleEntriesWithoutClosingThem() throws InterruptedException {
+        var map = new StampedLongMap<Entry>(16);
+        long now = System.currentTimeMillis();
+        long staleTimestamp = now - TimeUnit.MINUTES.toMillis(3);
+        var pending = new Entry(staleTimestamp);
+        var stale = new Entry(staleTimestamp);
+        var recent = new Entry(now);
+        var pendingTask = new CompletableFuture<Void>();
+        var staleEntryPolled = new CountDownLatch(1);
+        var cache = CacheManager.createCache(16, TimeUnit.MINUTES.toMillis(2), 10, TimeUnit.MILLISECONDS,
+                ignored -> map, entry -> {
+                    if (entry == stale) staleEntryPolled.countDown();
+                    return entry != pending || pendingTask.isDone();
+                });
+
+        try (cache) {
+            assertTrue(cache.isPolling());
+            map.put(0, pending);
+            map.put(2, recent);
+            map.put(1, stale);
+
+            assertTrue(staleEntryPolled.await(5, TimeUnit.SECONDS), "the scheduled expiry did not run");
+            assertSame(pending, cache.get(0), "expiry removed an unfinished tile");
+            assertNull(cache.get(1));
+            assertFalse(stale.closed, "expiry closed a tile still usable by a reader");
+            assertSame(recent, cache.get(2));
+
+            pendingTask.complete(null);
+            cache.poll();
+            assertNull(cache.get(0));
+            assertFalse(pending.closed);
+        }
+        assertFalse(cache.isPolling(), "close left expiry scheduled");
+        assertEquals(0, cache.size(), "close retained cached entries");
+        assertFalse(recent.closed, "close recycled a published entry");
+    }
+
+    @Test void forgetPreservesAnEqualReplacement() {
+        var map = new StampedLongMap<EqualEntry>(16);
+        var original = new EqualEntry(1);
+        var replacement = new EqualEntry(1);
+        assertEquals(original, replacement);
+        assertNotSame(original, replacement);
+        try (var cache = CacheManager.createCache(16, Long.MAX_VALUE, 20, TimeUnit.MINUTES, ignored -> map)) {
+            map.put(0, original);
+            map.put(0, replacement);
+
+            cache.forget(original);
+            assertSame(replacement, cache.get(0));
+            cache.forget(replacement);
+            assertNull(cache.get(0));
+        }
+    }
+
+    private record EqualEntry(long timestamp) implements ExpiringEntry {
+        @Override public long getTimestamp() { return this.timestamp; }
+        @Override public void close() { fail("forget must not close a published entry"); }
     }
 
     @Test void eachEligibleTimestampIsReadOnceAndEvictionDoesNotClosePublishedData() {

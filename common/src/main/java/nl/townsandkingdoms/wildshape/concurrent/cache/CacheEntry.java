@@ -16,8 +16,12 @@ public class CacheEntry<T> extends LazyCallable<T> implements ExpiringEntry {
 
 	@Override
 	public T get() {
-		this.timestamp = System.currentTimeMillis();
+		this.touch();
 		return super.get();
+	}
+
+	public void touch() {
+		this.timestamp = System.currentTimeMillis();
 	}
 
 	@Override
