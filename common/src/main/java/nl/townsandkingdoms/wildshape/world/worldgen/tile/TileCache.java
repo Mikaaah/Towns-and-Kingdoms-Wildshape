@@ -10,10 +10,11 @@ import org.jetbrains.annotations.Nullable;
 
 import nl.townsandkingdoms.wildshape.concurrent.cache.Cache;
 import nl.townsandkingdoms.wildshape.concurrent.cache.CacheEntry;
+import nl.townsandkingdoms.wildshape.concurrent.cache.CacheManager;
 import nl.townsandkingdoms.wildshape.concurrent.cache.map.StampedLongMap;
 import nl.townsandkingdoms.wildshape.world.worldgen.util.PosUtil;
 
-public class TileCache implements TileFactory {
+public class TileCache implements TileFactory, AutoCloseable {
 	private static final int IDLE_TIMEOUT_SECONDS = 120;
 	private static final int EXPIRATION_CHECK_SECONDS = 5;
 	// All generator contexts share the worldgen executor and its memory budget.
@@ -35,7 +36,7 @@ public class TileCache implements TileFactory {
 		this.retainedTileLimit = Math.max(1, retainedTileLimit);
 		// Published cells may be held by readers outside the cache. Forgetting an
 		// entry must never reset/recycle its arrays while those readers are active.
-		this.cache = new Cache<>(256, IDLE_TIMEOUT_SECONDS, EXPIRATION_CHECK_SECONDS, TimeUnit.SECONDS,
+		this.cache = CacheManager.createCache(256, IDLE_TIMEOUT_SECONDS, EXPIRATION_CHECK_SECONDS, TimeUnit.SECONDS,
 				StampedLongMap::new, CacheEntry::isDone);
 		this.generator = generator;
 	}
@@ -49,7 +50,12 @@ public class TileCache implements TileFactory {
 		@Nullable
 		CacheEntry<Entry> entry = this.cache.get(PosUtil.pack(tileX, tileZ));
 		if (entry == null || !entry.isDone()) return null;
-		return entry.get().tile;
+		try {
+			return entry.get().tile;
+		} catch (RuntimeException failed) {
+			// A probe can still hold an entry that failed after it was read from the cache.
+			return null;
+		}
 	}
 
 	@Nullable
@@ -82,6 +88,11 @@ public class TileCache implements TileFactory {
 
 	public int retainedTileCount() {
 		return this.cache.size();
+	}
+
+	@Override
+	public void close() {
+		this.cache.close();
 	}
 
 	@Override

@@ -1,3 +1,10 @@
+# 1.1.3 — terrain cache shutdown and failed lookups
+
+- Cancel tile cache expiry polling and release cached entries when a world closes. Terrain data already held by readers stays valid.
+- Treat failed entries as cache misses during optional tile lookups. Required generation still reports failures and can retry the same tile.
+
+Minecraft 1.21.1 / NeoForge / Java 21.
+
 # 1.1.2 — terrain cache memory
 
 - Expire completed terrain tiles after two minutes without access, releasing their cache references even when no further chunks generate.

@@ -2,9 +2,9 @@ package nl.townsandkingdoms.wildshape.concurrent.cache;
 
 import java.lang.ref.WeakReference;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 import java.util.function.LongFunction;
@@ -14,7 +14,13 @@ import nl.townsandkingdoms.wildshape.concurrent.ThreadPools;
 import nl.townsandkingdoms.wildshape.concurrent.cache.map.LongMap;
 
 public class Cache<V extends ExpiringEntry> implements AutoCloseable {
-	public static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(ThreadPools.daemonFactory("Wildshape-CacheScheduler"));
+	public static final ScheduledExecutorService SCHEDULER = createScheduler();
+
+	private static ScheduledExecutorService createScheduler() {
+		var scheduler = new ScheduledThreadPoolExecutor(1, ThreadPools.daemonFactory("Wildshape-CacheScheduler"));
+		scheduler.setRemoveOnCancelPolicy(true);
+		return scheduler;
+	}
 
     private LongMap<V> map;
     private long lifetimeMS;
@@ -105,5 +111,7 @@ public class Cache<V extends ExpiringEntry> implements AutoCloseable {
 	@Override
 	public void close() {
 		if (this.poll != null) this.poll.cancel(false);
+		// Release the cache's references without recycling data still held by readers.
+		this.map.clear();
 	}
 }

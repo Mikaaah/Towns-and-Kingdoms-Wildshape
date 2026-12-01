@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.DimensionDataStorage;
 import net.minecraft.world.level.storage.LevelStorageSource;
+import nl.townsandkingdoms.wildshape.world.worldgen.GeneratorContext;
 import nl.townsandkingdoms.wildshape.world.worldgen.WildshapeRandomState;
 
 @Mixin(ChunkMap.class)
@@ -36,6 +37,16 @@ public class MixinChunkMap {
 	public void ChunkMap(ServerLevel serverLevel, LevelStorageSource.LevelStorageAccess storageAccess, DataFixer dataFixer, StructureTemplateManager templateLoader, Executor executor, BlockableEventLoop<Runnable> eventLoop, LightChunkGetter lightChunkGetter, ChunkGenerator chunkGenerator, ChunkProgressListener chunkProgressListener, ChunkStatusUpdateListener chunkStatusListener, Supplier<DimensionDataStorage> dimensionStorage, int viewDistance, boolean syncChunkWrites, CallbackInfo callback) {
 		if((Object) this.randomState instanceof WildshapeRandomState wildshapeRandomState) {
 			wildshapeRandomState.initialize(serverLevel.registryAccess());
+		}
+	}
+
+	@Inject(method = "close()V", at = @At("HEAD"))
+	private void wildshape$closeTileCache(CallbackInfo callback) {
+		if ((Object) this.randomState instanceof WildshapeRandomState wildshape) {
+			GeneratorContext context = wildshape.generatorContext();
+			if (context != null && context.cache != null) {
+				context.cache.close();
+			}
 		}
 	}
 }
