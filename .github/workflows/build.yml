@@ -15,11 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
 
-      - name: checkout
+      - name: Checkout
         uses: actions/checkout@v4
 
       # Gradle, Loom and the mod run on Java 21
-      - name: setup java
+      - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           java-version: 21
@@ -34,12 +34,12 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle
 
-      - name: test
+      - name: Run tests
         run: >-
           ./gradlew :common:test -Pwildshape.perfMods=false
           --tests '*BiomeExclusionsTest' --tests '*CaveBiomeProtectionTest'
-          --tests '*StructureSet*Test' --tests '*OptionalHabitatDatapackTest'
-          --tests '*TaggedStructurePresetExportTest' --tests '*PresetDatapackTest'
+          --tests '*LegacyPresetStructureSetsTest' --tests '*OptionalHabitatDatapackTest'
+          --tests '*PresetDatapackTest'
           --tests '*StrataMaterialsTest' --tests '*FastPoissonContextTest'
           --tests '*SkerriesWaterTest' --tests '*WorldGenLookupTest'
           --tests '*TileCacheTest' --tests '*StructureRuleTest'
@@ -48,15 +48,27 @@ jobs:
           --tests '*NearGroundConditionTest' --tests '*CaveWaterSafetyTest'
           --tests '*RaisedWaterPlacementTest' --tests '*ModSurfaceRulesTest'
           --tests '*SkylandsDimensionResourcesTest'
+          --tests '*SkylandsProbeMixinTest' --tests '*MixinAnnotationsTest'
+          --tests '*BiomeNoiseCacheTest'
+          --tests '*StructurePlacement*Test' --tests '*StructureTerrain*Test'
+          --tests '*ErosionBrush*Test' --tests '*ThreadLocalPool*Test'
+          --tests '*CellSamplerCache*Test' --tests '*OptionalEngine*Test'
+          --tests '*SurfaceStrataConcurrencyTest' --tests '*LazyCallableTest'
+          --tests '*HabitatOverlayTest'
+          --tests '*MushroomIslandsTest' --tests '*SurfaceWaterBiomeClassificationTest'
+          --tests '*LushPool*Test'
+          --tests '*CavernStyleTest' --tests '*CavernStructure*Test'
 
       # the performance mods are only for the dev games; leaving them out keeps CI off their Maven servers
-      - name: build
+      - name: Build NeoForge
         run: ./gradlew :neoforge:build tnkReleaseCheck -Pwildshape.perfMods=false
 
-      - name: upload jar
+      - name: Upload build
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Artifacts
           path: |
             neoforge/build/libs/
+            common/build/test-results/test/
 

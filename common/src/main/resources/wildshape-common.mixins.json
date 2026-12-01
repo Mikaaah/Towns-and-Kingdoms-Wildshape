@@ -5,6 +5,7 @@
   "minVersion": "0.8",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "MixinVegetationPatchFeature",
     "MixinNoiseChunk",
     "MixinBiomeSource",
     "MixinChunkGenerator",
@@ -38,7 +39,8 @@
     "streams.MixinStreamsTerrainSampler",
     "alexscaves.MixinBiomeGenerationNoiseCondition",
     "alexscaves.MixinClimateSampler",
-    "generatoraccelerator.MixinNoiseBasedChunkGenerator"
+    "generatoraccelerator.MixinNoiseBasedChunkGenerator",
+    "generatoraccelerator.MixinCarverRunner"
   ],
   "client": [
     "ScreenInvoker",

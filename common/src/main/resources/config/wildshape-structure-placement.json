@@ -1,0 +1,59 @@
+{
+  "_comment": "Restart required. Per-structure terrain suitability only. Profiles do not change native structure spacing, density, salts, exclusions or linked layouts. Existing placement.enabled controls these independent checks.",
+  "structures": {
+    "mowziesmobs:monastery": {
+      "layer": "surface",
+      "maxSlopeDelta": 48,
+      "rejectWater": true
+    },
+    "mowziesmobs:umvuthana_grove": {
+      "layer": "surface",
+      "maxSlopeDelta": 32,
+      "rejectWater": true
+    },
+    "betterwitchhuts:witch_hut": {
+      "layer": "surface",
+      "maxSlopeDelta": 24,
+      "rejectWater": false
+    },
+    "betterdeserttemples:desert_temple": {
+      "layer": "surface",
+      "maxSlopeDelta": 40,
+      "rejectWater": true
+    },
+    "betterjungletemples:jungle_temple": {
+      "layer": "surface",
+      "maxSlopeDelta": 40,
+      "rejectWater": true
+    },
+    "irons_spellbooks:ancient_battleground": {
+      "layer": "surface",
+      "maxSlopeDelta": 40,
+      "rejectWater": true
+    },
+    "irons_spellbooks:evoker_fort": {
+      "layer": "surface",
+      "maxSlopeDelta": 40,
+      "rejectWater": true
+    },
+    "ars_nouveau:hunter_wilden_den": {
+      "layer": "surface",
+      "maxSlopeDelta": 32,
+      "rejectWater": true
+    },
+    "ars_nouveau:guardian_wilden_den": {
+      "layer": "surface",
+      "maxSlopeDelta": 32,
+      "rejectWater": true
+    },
+    "ars_nouveau:stalker_wilden_den": {
+      "layer": "surface",
+      "maxSlopeDelta": 32,
+      "rejectWater": true
+    },
+    "irons_spellbooks:catacombs": {
+      "layer": "underground",
+      "rejectCavernVoid": true
+    }
+  }
+}
